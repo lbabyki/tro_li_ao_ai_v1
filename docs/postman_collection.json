@@ -1,0 +1,13 @@
+{
+  "info": { "name": "K12 Backend", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
+  "item": [
+    { "name": "Health", "request": { "method": "GET", "url": "{{baseUrl}}/health" } },
+    { "name": "Me", "request": { "method": "GET", "header": [{"key": "Authorization", "value": "Bearer {{idToken}}"}], "url": "{{baseUrl}}/v1/me" } },
+    { "name": "Subjects List", "request": { "method": "GET", "header": [{"key": "Authorization", "value": "Bearer {{idToken}}"}], "url": "{{baseUrl}}/v1/subjects" } }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "idToken", "value": "" }
+  ]
+}
+

@@ -1,0 +1,195 @@
+### =============================
+### 0) Cấu hình chung
+### =============================
+@base = http://localhost:3000
+@json = application/json
+@bearer = Bearer {{idToken}}
+
+### (tuỳ chọn) set thủ công token nếu bạn đã có sẵn từ FE
+# @idToken = PASTE_YOUR_ID_TOKEN_HERE
+
+### =============================
+### 1) Auth: Đăng ký (nếu cần)
+### =============================
+POST {{base}}/v1/auth/register
+Content-Type: {{json}}
+
+{
+  "email": "student1@example.com",
+  "password": "Passw0rd!",
+  "displayName": "Student One"
+}
+
+### =============================
+### 2) Auth: Đăng nhập (proxy Firebase)
+### Lưu idToken/refreshToken -> biến global
+### =============================
+# @name login
+POST {{base}}/v1/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "student1@example.com",
+  "password": "Passw0rd!"
+}
+
+>{% 
+  const body = response.body || {};
+  if (body.idToken) client.global.set("idToken", body.idToken);
+  if (body.refreshToken) client.global.set("refreshToken", body.refreshToken);
+%}
+
+### Kiểm tra token đã set
+GET {{base}}/v1/me
+Authorization: {{bearer}}
+
+### =============================
+### 3) Catalog: Tìm module & lấy chi tiết
+### - Lưu moduleId để dùng cho bài kiểm tra
+### =============================
+# @name listModules
+GET {{base}}/v1/modules?topicId=&q=phép%20cộng&accessLevel=free&page=1&pageSize=10
+Authorization: {{bearer}}
+
+> {%
+  const first = (response.body?.data || [])[0];
+  if (first?._id) client.global.set("moduleId", first._id);
+  if (first?.publishedVersion) client.global.set("moduleVersion", first.publishedVersion);
+%}
+
+# Nếu bạn đã biết moduleId, có thể set thủ công:
+# @moduleId = 66fdEXAMPLEabc123
+# @moduleVersion = 1.0.0
+
+GET {{base}}/v1/modules/{{moduleId}}
+Authorization: {{bearer}}
+
+### =============================
+### 4) AI: Sinh bài test đầu vào (Gemini)
+###  - Trả về quiz JSON; tuỳ triển khai bạn có thể lưu ra GCS
+### =============================
+# @name aiInit
+POST {{base}}/v1/ai/assessment/init
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "subject": "Toán",
+  "goalTopic": "Phép cộng trong phạm vi 100",
+  "level": "medium"
+}
+
+### =============================
+### 5) Assessment flow: start → answer → submit → result
+### =============================
+
+# Start (idempotent) — bind với module đang chọn
+# @name startAssessment
+POST {{base}}/v1/assessments/start
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "moduleId": "{{moduleId}}",
+  "moduleVersion": "{{moduleVersion}}"
+}
+
+> {%
+  const sid = response.body?.sessionId;
+  if (sid) client.global.set("sessionId", sid);
+%}
+
+# (Tuỳ) trả lời 1 câu — ví dụ questionId=Q1
+POST {{base}}/v1/assessments/{{sessionId}}/answer
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "questionId": "Q1",
+  "answer": "A",
+  "version": 0
+}
+
+# Submit — chấm điểm (MCQ local, tự luận qua Gemini)
+POST {{base}}/v1/assessments/{{sessionId}}/submit
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "force": true
+}
+
+# Xem kết quả
+GET {{base}}/v1/assessments/{{sessionId}}/result
+Authorization: {{bearer}}
+
+# (Tuỳ) AI giải thích một câu sau khi graded
+POST {{base}}/v1/assessments/{{sessionId}}/explain
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "questionId": "Q1"
+}
+
+### =============================
+### 6) Sinh bài tương đương / nấc tiếp theo (AI)
+### =============================
+
+POST {{base}}/v1/ai/assessments/generate-equivalent
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "moduleId": "{{moduleId}}",
+  "weakConcepts": ["cộng có nhớ"],
+  "sameDifficulty": true
+}
+
+POST {{base}}/v1/ai/assessments/generate-next
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "moduleId": "{{moduleId}}",
+  "mastered": true
+}
+
+### =============================
+### 7) Learning Path: tạo → xem → advance
+### =============================
+
+# Tạo lộ trình dựa trên phân tích gần nhất
+# @name createPath
+POST {{base}}/v1/ai/paths
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "goalTopicId": "{{moduleId}}",
+  "seedModules": ["{{moduleId}}"]
+}
+
+> {%
+  const pid = response.body?.id || response.body?._id;
+  if (pid) client.global.set("pathId", pid);
+%}
+
+# Xem chi tiết lộ trình
+GET {{base}}/v1/ai/paths/{{pathId}}
+Authorization: {{bearer}}
+
+# Gợi ý module tiếp theo theo kết quả mới nhất
+POST {{base}}/v1/ai/paths/{{pathId}}:advance
+Authorization: {{bearer}}
+Content-Type: {{json}}
+
+{
+  "lastAssessmentId": "{{sessionId}}"
+}
+
+### =============================
+### 8) Search đa thực thể
+### =============================
+GET {{base}}/v1/search?q=cộng&type=module&accessLevel=free&page=1&pageSize=10
+Authorization: {{bearer}}

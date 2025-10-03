@@ -1,0 +1,138 @@
+openapi: 3.1.0
+info:
+  title: K12 Learning Backend API
+  version: 0.1.0
+servers:
+  - url: http://localhost:3000
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200': { description: OK }
+  /v1/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Current profile }
+    patch:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Updated }
+  /v1/subjects:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: page
+          schema: { type: integer }
+        - in: query
+          name: pageSize
+          schema: { type: integer }
+      responses:
+        '200': { description: List subjects }
+    post:
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        '201': { description: Created }
+  /v1/modules:
+    get:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: List modules }
+    post:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Created }
+  /v1/modules/{id}:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Module }
+  /v1/modules/{id}:publish:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Published }
+  /v1/assessments/start:
+    post:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Session started }
+  /v1/assessments/{sessionId}/submit:
+    post:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: sessionId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Result }
+  /v1/media/uploads:
+    post:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Signed URL }
+  /v1/search:
+    get:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Search results }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  /v1/auth/register:
+    post:
+      summary: Register via Firebase Admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                password: { type: string }
+                displayName: { type: string }
+      responses:
+        '201': { description: Registered }
+  /v1/auth/login:
+    post:
+      summary: Login (Firebase REST proxy)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: Tokens }
